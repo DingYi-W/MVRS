@@ -146,7 +146,7 @@ n <- rep(c(1000, 1500, 2000, 2500), 4)
 method <- c(rep("UNIF", 4), rep("OPT", 4), rep("MVRS-U", 4), rep("MVRS-O", 4))
 
 for (j in 1:4) {
-  file_name <- paste0("SVM1_case", j, ".csv")
+  file_name <- paste0("SVM_case", j, ".csv")
   
   data0 <- read.csv(file_name)
   data0 <- data0[, -1]

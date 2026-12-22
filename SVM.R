@@ -1,3 +1,15 @@
+packages <- c("numDeriv", "MASS", "mvtnorm")
+
+missing_packages <- packages[
+  !sapply(packages, requireNamespace, quietly = TRUE)
+]
+
+if (length(missing_packages) > 0) {
+  install.packages(missing_packages, repos = "https://cloud.r-project.org")
+}
+
+invisible(lapply(packages, library, character.only = TRUE))
+
 library(numDeriv)
 
 shl_loss <- function(y, f_x) 0.5 * pmax(0, 1 - y * f_x)^2
@@ -63,12 +75,24 @@ expand_features <- function(X_raw) {
 stratified_sampling <- function(base_probs, order_idx, m, n_sub) {
   ord_probs <- base_probs[order_idx]
   qua <- floor(N * seq(0, 1, by = 1/m))
+  Pi <- sapply(1:m, function(j) {
+    range <- (qua[j] + 1):qua[j + 1]
+    sum(ord_probs[range])
+  })
+  Pi <- Pi / sum(Pi)
+  raw_nj <- n_sub * Pi
+  njs <- floor(raw_nj)
+  r <- n_sub - sum(njs)
+  if (r > 0) {
+    largest <- order(raw_nj - njs, decreasing = TRUE)[seq_len(r)]
+    njs[largest] <- njs[largest] + 1
+  }
   final_idx <- c(); final_ht_w <- c()
   
   for (j in 1:m) {
     range <- (qua[j] + 1):qua[j + 1]
     sum_p_j <- sum(ord_probs[range])
-    nj <- round(n_sub * sum_p_j)
+    nj <- njs[j]
     
     if(nj > 0) {
       idx_j <- sample(range, nj, replace = TRUE, prob = ord_probs[range])
@@ -279,6 +303,30 @@ sub_est_sim <- function(X_expanded, Y_full, method, n0 = 500, n_sub = 2500, sim_
   return(result)
 }
 
+benchmark_svm <- function(X_expanded, Y_full, theta_full, full_elapsed,
+                          n0, n_sub, sim_num) {
+  methods <- c(UNIF = "uniform", OPT = "osmac",
+               "MVRS-U" = "stratified-uni", "MVRS-O" = "stratified-osmac")
+  strata <- c(5L, 10L, 50L, 100L)
+  labels <- rep(names(methods), c(1L, 1L, length(strata), length(strata)))
+  strata_by_run <- c(NA_integer_, NA_integer_, strata, strata)
+
+  elapsed <- vapply(seq_along(labels), function(i) {
+    result <- sub_est_sim(
+      X_expanded, Y_full, method = methods[[labels[i]]],
+      n0 = n0, n_sub = n_sub, sim_num = sim_num,
+      d = length(theta_full), par0 = theta_full, m = strata_by_run[i]
+    )
+    result[[3]]
+  }, numeric(1))
+
+  data.frame(
+    Method = c("FULL", labels),
+    k = c(NA_integer_, strata_by_run),
+    Time_seconds = c(full_elapsed, elapsed)
+  )
+}
+
 library(MASS)
 library(mvtnorm)
 for (cas in 1:4) {
@@ -298,8 +346,8 @@ p_dim <- ncol(X_expanded)
 if(cas ==1){
   weights <- 0.1 * rep(1,d)
 term_lin <- X_raw %*% weights
-term_inter <- 0.1 * (X_raw[,1]*X_raw[,2]) 
-+ 0.1 * (X_raw[,3]*X_raw[,4]) + 0.1 * (X_raw[,5]*X_raw[,6]) + 0.1 *(X_raw[,7]*X_raw[,8])+ 0.1 *(X_raw[,9]*X_raw[,10])
+term_inter <- 0.1 * (X_raw[,1]*X_raw[,2]) +
+  0.1 * (X_raw[,3]*X_raw[,4]) + 0.1 * (X_raw[,5]*X_raw[,6]) + 0.1 *(X_raw[,7]*X_raw[,8]) + 0.1 *(X_raw[,9]*X_raw[,10])
 true_logic <- term_lin + term_inter - mean(term_lin + term_inter)
 Y_full <- ifelse(true_logic > 0, 1, -1)
 sum(Y_full==1)
@@ -308,8 +356,8 @@ sum(Y_full==1)
 if(cas ==2){
   weights <- 0.1 *(1:d)
 term_lin <- X_raw %*% weights
-term_inter <- 0.1 * (X_raw[,1]*X_raw[,2]) 
-+ 0.1 * (X_raw[,3]*X_raw[,4]) + 0.1 * (X_raw[,5]*X_raw[,6]) + 0.1 *(X_raw[,7]*X_raw[,8])+ 0.1 *(X_raw[,9]*X_raw[,10])
+term_inter <- 0.1 * (X_raw[,1]*X_raw[,2]) +
+  0.1 * (X_raw[,3]*X_raw[,4]) + 0.1 * (X_raw[,5]*X_raw[,6]) + 0.1 *(X_raw[,7]*X_raw[,8]) + 0.1 *(X_raw[,9]*X_raw[,10])
 true_logic <- term_lin + term_inter - mean(term_lin + term_inter)
 Y_full <- ifelse(true_logic > 0, 1, -1)
 }
@@ -317,8 +365,8 @@ Y_full <- ifelse(true_logic > 0, 1, -1)
 if(cas == 3){
  weights <- 0.1 * rep(1,d)
 term_lin <- X_raw %*% weights
-term_inter <- 0.1 * sin(X_raw[,1]*X_raw[,2]) 
-+ 0.1 * sin(X_raw[,3]*X_raw[,4]) + 0.1 * sin(X_raw[,5]*X_raw[,6]) + 0.1 *exp(X_raw[,7]*X_raw[,8])+ 0.1 *exp(X_raw[,9]*X_raw[,10])
+term_inter <- 0.1 * sin(X_raw[,1]*X_raw[,2]) +
+  0.1 * sin(X_raw[,3]*X_raw[,4]) + 0.1 * sin(X_raw[,5]*X_raw[,6]) + 0.1 * exp(X_raw[,7]*X_raw[,8]) + 0.1 * exp(X_raw[,9]*X_raw[,10])
 true_logic <- term_lin + term_inter - mean(term_lin + term_inter)
 Y_full <- ifelse(true_logic > 0, 1, -1)
 }
@@ -326,7 +374,8 @@ Y_full <- ifelse(true_logic > 0, 1, -1)
 if(cas == 4){
  weights <- 0.1 * rep(1,d)
 term_lin <- X_raw %*% weights
-term_inter <- 0.1*sign(X_raw[,1]*X_raw[,2]) 
+term_inter <- 0.1 * sign(X_raw[,1]*X_raw[,2]) +
+  0.1 * sign(X_raw[,3]*X_raw[,4]) + 0.1 * sign(X_raw[,5]*X_raw[,6])
 true_logic <- term_lin + term_inter - mean(term_lin + term_inter)
 Y_full <- ifelse(true_logic > 0, 1, -1)
 }
@@ -338,7 +387,6 @@ t_full <- system.time({
 theta_full
 
 result_table_mse <- matrix(rep(0, 16), nrow = 4, ncol = 4)
-result_table_time <- matrix(rep(0, 16), nrow = 4, ncol = 4)
 col <- c(1000, 1500, 2000, 2500)
 row <- c("uniform", "osmac", "stratified-uni", "stratified-osmac")
 for (i in row) {
@@ -347,12 +395,18 @@ for (i in row) {
     i1 <- which(row == i)
     j1 <- which(col == j)
     result_table_mse[i1, j1] <- result[[2]]
-    result_table_time[i1, j1] <- result[[3]]
   }
   print(i)
 }
 result_table_mse
-#result_table_time
-write.csv(result_table_mse, paste0("SVM1_case", cas, ".csv"))
-#write.csv(result_table_time, paste0("SVM_time", cas, ".csv"))
+write.csv(result_table_mse, paste0("SVM_case", cas, ".csv"))
+
+if (cas == 1L) {
+  message("Benchmarking SVM Bound 1")
+  result_table_time <- benchmark_svm(
+    X_expanded, Y_full, theta_full, full_elapsed = t_full[["elapsed"]],
+    n0 = 500L, n_sub = 2500L, sim_num = 50L
+  )
+  write.csv(result_table_time, "SVM_time1.csv", row.names = FALSE, na = "")
+}
 }

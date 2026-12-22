@@ -1,3 +1,15 @@
+packages <- c("data.table", "MASS", "mvtnorm")
+
+missing_packages <- packages[
+  !sapply(packages, requireNamespace, quietly = TRUE)
+]
+
+if (length(missing_packages) > 0) {
+  install.packages(missing_packages, repos = "https://cloud.r-project.org")
+}
+
+invisible(lapply(packages, library, character.only = TRUE))
+
 getMLE <- function(x, y, w) {
   d <- ncol(x)
   beta <- rep(0, d)
@@ -139,12 +151,21 @@ sub_est_sim <- function(data, method, n0 = 200, n = 1000, sim_num = 100, d = 15,
       str_result <- stratify(Y, m)
       
       # subsampling
+      Pi <- sapply(1:m, function(j) sum(sub_pro[str_result$index[[j]]]))
+      Pi <- Pi / sum(Pi)
+      raw_nj <- n * Pi
+      njs <- floor(raw_nj)
+      r <- n - sum(njs)
+      if (r > 0) {
+        largest <- order(raw_nj - njs, decreasing = TRUE)[seq_len(r)]
+        njs[largest] <- njs[largest] + 1
+      }
       index <- c()
       prob1 <- c()
       num <- c(0)
       for (j in 1:m) {
         indexj <- str_result$index[[j]]
-        nj <- round(n * sum(sub_pro[indexj]))
+        nj <- njs[j]
         sub_indexj <- sample(indexj, nj, replace = TRUE, prob = sub_pro[indexj])
         index <- c(index, sub_indexj)
         prob1 <- c(prob1, nj * sub_pro[sub_indexj] / (sum(sub_pro[indexj])))
@@ -194,12 +215,21 @@ sub_est_sim <- function(data, method, n0 = 200, n = 1000, sim_num = 100, d = 15,
       str_result <- stratify(Y, m)
       
       # subsampling
+      Pi <- sapply(1:m, function(j) sum(sub_pro[str_result$index[[j]]]))
+      Pi <- Pi / sum(Pi)
+      raw_nj <- n * Pi
+      njs <- floor(raw_nj)
+      r <- n - sum(njs)
+      if (r > 0) {
+        largest <- order(raw_nj - njs, decreasing = TRUE)[seq_len(r)]
+        njs[largest] <- njs[largest] + 1
+      }
       index <- c()
       prob1 <- c()
       num <- c(0)
       for (j in 1:m) {
         indexj <- str_result$index[[j]]
-        nj <- round(n * sum(sub_pro[indexj]))
+        nj <- njs[j]
         sub_indexj <- sample(indexj, nj, replace = TRUE, prob = sub_pro[indexj])
         index <- c(index, sub_indexj)
         prob1 <- c(prob1, nj * sub_pro[sub_indexj] / (sum(sub_pro[indexj])))
@@ -237,7 +267,7 @@ for (cas in 1:4) {
     x <- mvrnorm(N, rep(0, d-1), Sigma)
   }
   if (cas == 2) {
-    Sigma <- matrix(1.5, nrow = d-1, ncol = d-1)+ 0.5 * diag(d-1)
+    Sigma <- matrix(0.5, nrow = d-1, ncol = d-1)+ 0.5 * diag(d-1)
     x <- mvrnorm(N, rep(1.5, d-1), Sigma)
   }
   if (cas == 3) {

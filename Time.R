@@ -111,10 +111,17 @@ sub_est_sim <- function(data, method, n0 = 1000, n = 1000, sim_num = 20, d = 15,
       order <- order(Y)
       # subsampling
       qua <- floor(N * seq(from = 0, to = 1, by = 1 / m))
+      raw_nj <- n * rep(1 / m, m)
+      njs <- floor(raw_nj)
+      r <- n - sum(njs)
+      if (r > 0) {
+        largest <- order(raw_nj - njs, decreasing = TRUE)[seq_len(r)]
+        njs[largest] <- njs[largest] + 1
+      }
       index <- c()
       prob1 <- c()
       for (j in 1:m) {
-        nj <- round(n / m)   
+        nj <- njs[j]
         indexj <- sample((qua[j] + 1):qua[j + 1], nj, replace = TRUE)
         index <- c(index, indexj)
         prob1 <- c(prob1, nj / length((qua[j] + 1):qua[j + 1]) * N)
@@ -159,7 +166,15 @@ sub_est_sim <- function(data, method, n0 = 1000, n = 1000, sim_num = 20, d = 15,
       total_sub_pro <- sum(sub_pro)
       cum_pro <- cumsum(order_pro)
       group_sums <- cum_pro[qua[-1]] - c(0, cum_pro[qua[-c(1, m + 1)]])
-      njs <- round(n * group_sums / total_sub_pro)    
+      Pi <- group_sums / total_sub_pro
+      Pi <- Pi / sum(Pi)
+      raw_nj <- n * Pi
+      njs <- floor(raw_nj)
+      r <- n - sum(njs)
+      if (r > 0) {
+        largest <- order(raw_nj - njs, decreasing = TRUE)[seq_len(r)]
+        njs[largest] <- njs[largest] + 1
+      }
       index <- c()
       prob1 <- c()
       for (j in 1:m) {
@@ -297,7 +312,7 @@ N = 500000
   }
   if (cas == 2) {
     Sigma <- matrix(0.5, nrow = d-1, ncol = d-1)+ 0.5 * diag(d-1)
-    x <- mvrnorm(N, rep(0.5, d-1), Sigma)
+    x <- mvrnorm(N, rep(1.5, d-1), Sigma)
   }
   if (cas == 3) {
     sds <- 1 / (1:(d-1))
